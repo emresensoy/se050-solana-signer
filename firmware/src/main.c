@@ -10,9 +10,8 @@
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
-#include "driver/usb_serial_jtag.h"
-#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
+#include "hal/usb_serial_jtag_ll.h"
 
 #include "board.h"
 #include "status_led.h"
@@ -25,13 +24,13 @@ static const char *TAG = "signer";
 
 static i2c_master_bus_handle_t s_i2c_bus;
 
-static void console_init(void)
+// Console input reads the USB Serial/JTAG RX FIFO directly. Neither IDF 6.1.1 path works here:
+// the interrupt driver hangs in an interrupt storm at install, and the driverless VFS read in
+// O_NONBLOCK mode always reports 0 bytes available. Polling the FIFO is lossless: the host is
+// NAKed while the 64-byte FIFO is full. Output still goes through stdout (driverless VFS).
+static size_t console_read(char *buf, size_t size)
 {
-    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
-    cfg.rx_buffer_size = 1024;
-    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&cfg));
-    usb_serial_jtag_vfs_use_driver();  // blocking stdin/stdout through the driver
-    setvbuf(stdin, NULL, _IONBF, 0);
+    return usb_serial_jtag_ll_read_rxfifo((uint8_t *)buf, size);
 }
 
 static esp_err_t i2c_init(void)
@@ -120,32 +119,34 @@ static void console_loop(void)
     size_t len = 0;
     bool overflow = false;
     for (;;) {
-        int c = getchar();
-        if (c == EOF) {
+        char buf[64];
+        size_t n = console_read(buf, sizeof(buf));
+        if (n == 0) {
             vTaskDelay(pdMS_TO_TICKS(10));
             continue;
         }
-        if (c == '\r' || c == '\n') {
-            if (overflow) {
-                reply("ERR line too long");
-            } else if (len > 0) {
-                line[len] = '\0';
-                handle_line(line);
+        for (size_t i = 0; i < n; i++) {
+            char c = buf[i];
+            if (c == '\r' || c == '\n') {
+                if (overflow) {
+                    reply("ERR line too long");
+                } else if (len > 0) {
+                    line[len] = '\0';
+                    handle_line(line);
+                }
+                len = 0;
+                overflow = false;
+            } else if (len < sizeof(line) - 1) {
+                line[len++] = c;
+            } else {
+                overflow = true;
             }
-            len = 0;
-            overflow = false;
-        } else if (len < sizeof(line) - 1) {
-            line[len++] = (char)c;
-        } else {
-            overflow = true;
         }
     }
 }
 
 void app_main(void)
 {
-    console_init();
-
     if (status_led_init() != ESP_OK) {
         ESP_LOGE(TAG, "status LED init failed");
     }
