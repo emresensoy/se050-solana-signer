@@ -15,7 +15,7 @@ txtest: txtest.c $(SRC)/solana_tx.c $(SRC)/solana_tx.h
 
 # Regenerate vectors.txt from solana-sdk / spl-token (the same crates the host CLI uses).
 vectors:
-	cargo run --quiet --release --manifest-path gen/Cargo.toml > vectors.txt
+	cargo run --quiet --release --locked --manifest-path gen/Cargo.toml > vectors.txt
 
 clean:
 	rm -f txtest

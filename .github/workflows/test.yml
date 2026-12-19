@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decoder:
+    name: Firmware decoder (vectors + sanitizer fuzz)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tests/decoder/gen
+      - name: Vectors are up to date
+        working-directory: tests/decoder
+        run: |
+          make vectors
+          git diff --exit-code vectors.txt
+      - name: Decode vectors and fuzz
+        working-directory: tests/decoder
+        run: make test
+
+  host:
+    name: Host CLI (build + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # rustup reads host/rust-toolchain.toml and installs that Rust version.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: host
+      - name: Build
+        working-directory: host
+        run: cargo build --release --locked
+      - name: Unit tests
+        working-directory: host
+        run: cargo test --release --locked
+
+  firmware:
+    name: Firmware build (PlatformIO, ESP-IDF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Build
+        run: pio run -d firmware

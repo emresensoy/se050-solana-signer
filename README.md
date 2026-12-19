@@ -1,5 +1,7 @@
 # SteBriTra Solana signer
 
+[![test](https://github.com/emresensoy/stebritra-solana-signer/actions/workflows/test.yml/badge.svg)](https://github.com/emresensoy/stebritra-solana-signer/actions/workflows/test.yml)
+
 A hardware signer for Solana **devnet** built on the EserLink Core Board v1.0. An NXP SE050C1
 secure element generates an Ed25519 key inside the chip and signs Solana transactions. The private
 key never leaves the chip. Before the chip signs, the board decodes each transaction and shows the
@@ -219,6 +221,12 @@ After the vectors, 200,000 random changes and truncations of each accepted messa
 sanitizers. The decoder must never read out of bounds or crash.
 
 The host's unit tests run with `cargo test` in `host/`.
+
+GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) runs on every push and
+pull request:
+- the decoder test, which also checks that `vectors.txt` matches the generator;
+- the host build and unit tests;
+- the firmware build with PlatformIO.
 
 ## Limits and next steps
 
