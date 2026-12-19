@@ -9,10 +9,10 @@ amount and recipient on its screen. The user then approves it with a button.
 
 This is a proof of work: it runs on devnet only and refuses any other cluster.
 
-[![Demo video: the board shows a USDC transfer, a button press signs it, a 2 s hold rejects the next one](docs/media/demo-poster.jpg)](https://github.com/emresensoy/stebritra-solana-signer/raw/main/docs/media/stebritra-demo.mp4)
+![Demo: the board shows a USDC transfer, a button press signs it, a 2 s hold rejects the next one](docs/media/stebritra-demo.webp)
 
-*Demo video (27 s, click to play). Left: the board, filmed with a phone. Right: the host CLI, recorded
-at the same time.*
+*Demo (27 s). Left: the board, filmed with a phone. Right: the host CLI, recorded at the same
+time. Full-quality video: [docs/media/stebritra-demo.mp4](docs/media/stebritra-demo.mp4).*
 
 Demo transactions, all signed inside the SE050:
 
