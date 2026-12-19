@@ -8,6 +8,7 @@ use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
+use sha2::{Digest, Sha256};
 
 pub const PUBKEY_LEN: usize = 32;
 pub const SIG_LEN: usize = 64;
@@ -16,6 +17,8 @@ pub const MAX_MSG_LEN: usize = 872;
 
 const READ_SLICE: Duration = Duration::from_millis(50);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+/// The board waits up to 30 s for the user to approve a signature on the device.
+const SIGN_TIMEOUT: Duration = Duration::from_secs(45);
 
 trait Link: Read + Write + Send {}
 impl<T: Read + Write + Send> Link for T {}
@@ -106,12 +109,20 @@ impl Board {
         decode_fixed(&self.command("PUBKEY")?)
     }
 
-    /// PureEdDSA signature over `msg`, computed inside the SE050.
+    /// PureEdDSA signature over `msg`, computed inside the SE050 after the user approves it on
+    /// the device (short press of USER; a 2 s hold rejects).
     pub fn sign(&mut self, msg: &[u8]) -> Result<[u8; SIG_LEN]> {
         if msg.is_empty() || msg.len() > MAX_MSG_LEN {
             bail!("message is {} bytes; the SE050 signs 1..={MAX_MSG_LEN}", msg.len());
         }
-        decode_fixed(&self.command(&format!("SIGN {}", hex::encode(msg)))?)
+        let digest = Sha256::digest(msg);
+        eprintln!(
+            "approve on the board: {} bytes, SHA-256 {} {} ... (press USER to sign, hold 2 s to reject)",
+            msg.len(),
+            hex::encode(&digest[..8]),
+            hex::encode(&digest[8..16])
+        );
+        decode_fixed(&self.command_timeout(&format!("SIGN {}", hex::encode(msg)), SIGN_TIMEOUT)?)
     }
 }
 

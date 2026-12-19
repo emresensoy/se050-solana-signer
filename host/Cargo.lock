@@ -547,6 +547,7 @@ dependencies = [
  "hex",
  "rand",
  "serialport",
+ "sha2",
 ]
 
 [[package]]

@@ -9,7 +9,6 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "hal/usb_serial_jtag_ll.h"
@@ -17,14 +16,25 @@
 #include "board.h"
 #include "status_led.h"
 #include "se050.h"
+#include "display.h"
+#include "button.h"
+#include "ui.h"
+#include "psa/crypto.h"
 
-#define FW_VERSION   "0.4.0"
+#define FW_VERSION   "0.5.0"
 #define LINE_MAX_LEN 4096
-#define I2C_FREQ_HZ  400000
+#define CONFIRM_TIMEOUT_MS 30000
 
 static const char *TAG = "signer";
 
 static i2c_master_bus_handle_t s_i2c_bus;
+static bool s_display_ok;
+
+static void show_ready(void)
+{
+    uint8_t pub[SE050_ED25519_PUBKEY_LEN];
+    ui_ready(se050_get_pubkey(pub) == ESP_OK ? pub : NULL);
+}
 
 // Console input reads the USB Serial/JTAG RX FIFO directly. Neither IDF 6.1.1 path works here:
 // the interrupt driver hangs in an interrupt storm at install, and the driverless VFS read in
@@ -46,26 +56,6 @@ static esp_err_t i2c_init(void)
         .flags.enable_internal_pullup = false,  // R9/R10 4.7k on board
     };
     return i2c_new_master_bus(&cfg, &s_i2c_bus);
-}
-
-static void button_task(void *arg)
-{
-    const gpio_config_t io = {
-        .pin_bit_mask = 1ULL << BOARD_USER_BTN,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,  // R7 10k on board
-    };
-    gpio_config(&io);
-    int last = 1;
-    for (;;) {
-        int level = gpio_get_level(BOARD_USER_BTN);
-        if (level != last) {
-            last = level;
-            printf("EVT BTN %s\n", level ? "UP" : "DOWN");
-            fflush(stdout);
-        }
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
 }
 
 static void reply(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -155,6 +145,7 @@ static void cmd_keygen(void)
         return;
     }
     status_led_set(STATUS_READY);
+    show_ready();
     reply("OK %s 0x%08" PRIx32, created ? "created" : "exists", (uint32_t)SE050_SIGNER_KEY_ID);
 }
 
@@ -193,15 +184,40 @@ static void cmd_sign(const char *arg)
         return;
     }
 
+    // Nothing is signed that the user has not seen and approved on the device.
+    if (!s_display_ok) {
+        reply("ERR display not available, refusing to sign");
+        return;
+    }
+    uint8_t digest[32];
+    size_t digest_len = 0;
+    if (psa_hash_compute(PSA_ALG_SHA_256, msg, (size_t)len, digest, sizeof(digest), &digest_len) != PSA_SUCCESS) {
+        reply("ERR sha256 failed");
+        return;
+    }
+
     status_led_set(STATUS_BUSY);
+    ui_confirm_raw((size_t)len, digest);
+    button_flush();
+    button_event_t ev = button_wait(pdMS_TO_TICKS(CONFIRM_TIMEOUT_MS));
+    if (ev != BUTTON_SHORT) {
+        const bool timeout = (ev == BUTTON_NONE);
+        status_led_set(STATUS_ERROR);
+        ui_rejected(timeout ? "Timeout" : "By user");
+        reply(timeout ? "ERR not approved within 30 s" : "ERR rejected on the device");
+        return;
+    }
+
     uint8_t sig[SE050_ED25519_SIG_LEN];
     esp_err_t err = se050_sign(msg, (size_t)len, sig);
     if (err != ESP_OK) {
         status_led_set(STATUS_ERROR);
+        ui_error(err == ESP_ERR_NOT_FOUND ? "No key, run KEYGEN" : "SE050 sign failed");
         reply(err == ESP_ERR_NOT_FOUND ? "ERR no key, run KEYGEN" : "ERR sign failed");
         return;
     }
     status_led_set(STATUS_OK);
+    ui_signed();
     char hex[2 * SE050_ED25519_SIG_LEN + 1];
     hex_encode(hex, sig, sizeof(sig));
     reply("OK %s", hex);
@@ -286,7 +302,16 @@ void app_main(void)
         status_led_set(STATUS_READY);
     }
 
-    xTaskCreate(button_task, "btn", 2048, NULL, 5, NULL);
+    if (psa_crypto_init() != PSA_SUCCESS) {
+        ESP_LOGE(TAG, "PSA crypto init failed");
+    }
+    s_display_ok = (display_init() == ESP_OK);
+    if (s_display_ok) {
+        show_ready();
+    } else {
+        ESP_LOGE(TAG, "display init failed: SIGN is disabled");
+    }
+    button_init();
 
     printf("stebritra-signer " FW_VERSION " ready\n");
     fflush(stdout);

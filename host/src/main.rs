@@ -25,8 +25,8 @@ enum Command {
     Address,
     /// Have the board sign random messages and verify them with ed25519-dalek
     Verify {
-        /// Number of random messages
-        #[arg(short, long, default_value_t = 5)]
+        /// Number of random messages (each one is approved on the board)
+        #[arg(short, long, default_value_t = 3)]
         rounds: usize,
     },
 }
