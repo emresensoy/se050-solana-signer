@@ -18,7 +18,7 @@
 #include "status_led.h"
 #include "se050.h"
 
-#define FW_VERSION   "0.3.0"
+#define FW_VERSION   "0.4.0"
 #define LINE_MAX_LEN 4096
 #define I2C_FREQ_HZ  400000
 
@@ -101,6 +101,32 @@ static void hex_encode(char *out, const uint8_t *in, size_t len)
     out[2 * len] = '\0';
 }
 
+static int hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// Decode hex into out; returns the byte count, or -1 on bad input or when it does not fit.
+static int hex_decode(uint8_t *out, size_t out_size, const char *hex)
+{
+    size_t len = strlen(hex);
+    if (len % 2 != 0 || len / 2 > out_size) {
+        return -1;
+    }
+    for (size_t i = 0; i < len / 2; i++) {
+        int hi = hex_nibble(hex[2 * i]);
+        int lo = hex_nibble(hex[2 * i + 1]);
+        if (hi < 0 || lo < 0) {
+            return -1;
+        }
+        out[i] = (uint8_t)(hi << 4 | lo);
+    }
+    return (int)(len / 2);
+}
+
 static void cmd_info(void)
 {
     se050_info_t info;
@@ -150,6 +176,37 @@ static void cmd_pubkey(void)
     reply("OK %s", hex);
 }
 
+static void cmd_sign(const char *arg)
+{
+    static uint8_t msg[SE050_EDDSA_MAX_MSG_LEN];
+    if (!arg || !*arg) {
+        reply("ERR usage: SIGN <hex message>");
+        return;
+    }
+    if (strlen(arg) > 2 * sizeof(msg)) {
+        reply("ERR message longer than %d bytes", SE050_EDDSA_MAX_MSG_LEN);
+        return;
+    }
+    int len = hex_decode(msg, sizeof(msg), arg);
+    if (len <= 0) {
+        reply("ERR bad hex");
+        return;
+    }
+
+    status_led_set(STATUS_BUSY);
+    uint8_t sig[SE050_ED25519_SIG_LEN];
+    esp_err_t err = se050_sign(msg, (size_t)len, sig);
+    if (err != ESP_OK) {
+        status_led_set(STATUS_ERROR);
+        reply(err == ESP_ERR_NOT_FOUND ? "ERR no key, run KEYGEN" : "ERR sign failed");
+        return;
+    }
+    status_led_set(STATUS_OK);
+    char hex[2 * SE050_ED25519_SIG_LEN + 1];
+    hex_encode(hex, sig, sizeof(sig));
+    reply("OK %s", hex);
+}
+
 static void handle_line(char *line)
 {
     char *cmd = line;
@@ -171,10 +228,12 @@ static void handle_line(char *line)
         cmd_keygen();
     } else if (strcmp(cmd, "PUBKEY") == 0) {
         cmd_pubkey();
+    } else if (strcmp(cmd, "SIGN") == 0) {
+        cmd_sign(arg);
     } else if (strcmp(cmd, "I2CSCAN") == 0) {
         cmd_i2cscan();
     } else if (strcmp(cmd, "HELP") == 0) {
-        reply("OK PING VERSION INFO KEYGEN PUBKEY I2CSCAN HELP");
+        reply("OK PING VERSION INFO KEYGEN PUBKEY SIGN I2CSCAN HELP");
     } else {
         reply("ERR unknown command");
     }

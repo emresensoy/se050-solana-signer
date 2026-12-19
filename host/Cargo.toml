@@ -1,0 +1,16 @@
+[package]
+name = "stebritra"
+version = "0.1.0"
+edition = "2021"
+description = "Host CLI for the SteBriTra SE050 Solana signer (devnet demo)"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+bs58 = "0.5"
+clap = { version = "4", features = ["derive", "env"] }
+ed25519-dalek = "2"
+hex = "0.4"
+rand = "0.9"
+# No libudev: port enumeration is not needed, the port is given on the command line.
+serialport = { version = "4", default-features = false }

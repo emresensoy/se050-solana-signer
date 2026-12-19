@@ -58,6 +58,17 @@ static esp_err_t load_key(sss_object_t *key)
     return ESP_OK;
 }
 
+// Existing signer key, or ESP_ERR_NOT_FOUND when KEYGEN has not run yet.
+static esp_err_t open_signer_key(sss_object_t *key)
+{
+    bool exists;
+    esp_err_t err = key_exists(&exists);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return exists ? load_key(key) : ESP_ERR_NOT_FOUND;
+}
+
 esp_err_t se050_keygen(bool *created)
 {
     if (!s_open) {
@@ -88,16 +99,8 @@ esp_err_t se050_get_pubkey(uint8_t pubkey[SE050_ED25519_PUBKEY_LEN])
     if (!s_open) {
         return ESP_ERR_INVALID_STATE;
     }
-    bool exists;
-    esp_err_t err = key_exists(&exists);
-    if (err != ESP_OK) {
-        return err;
-    }
-    if (!exists) {
-        return ESP_ERR_NOT_FOUND;
-    }
     sss_object_t key;
-    err = load_key(&key);
+    esp_err_t err = open_signer_key(&key);
     if (err != ESP_OK) {
         return err;
     }
@@ -114,6 +117,33 @@ esp_err_t se050_get_pubkey(uint8_t pubkey[SE050_ED25519_PUBKEY_LEN])
     }
     memcpy(pubkey, der + hdr_len, SE050_ED25519_PUBKEY_LEN);
     return ESP_OK;
+}
+
+esp_err_t se050_sign(const uint8_t *msg, size_t msg_len, uint8_t sig[SE050_ED25519_SIG_LEN])
+{
+    if (!s_open) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (msg_len == 0 || msg_len > SE050_EDDSA_MAX_MSG_LEN) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    sss_object_t key;
+    esp_err_t err = open_signer_key(&key);
+    if (err != ESP_OK) {
+        return err;
+    }
+    // kAlgorithm_SSS_SHA512 selects ED25519PURE_SHA_512: the SE050 hashes the whole message itself.
+    // The SE050 returns R and S little-endian; sss_se05x_asymmetric_sign() reverses each 32-byte
+    // half into RFC 8032 order.
+    sss_se05x_asymmetric_t ctx;
+    if (sss_se05x_asymmetric_context_init(&ctx, &s_session, (sss_se05x_object_t *)&key, kAlgorithm_SSS_SHA512,
+                                          kMode_SSS_Sign) != kStatus_SSS_Success) {
+        return ESP_FAIL;
+    }
+    size_t sig_len = SE050_ED25519_SIG_LEN;
+    sss_status_t st = sss_se05x_asymmetric_sign(&ctx, msg, msg_len, sig, &sig_len);
+    sss_se05x_asymmetric_context_free(&ctx);
+    return (st == kStatus_SSS_Success && sig_len == SE050_ED25519_SIG_LEN) ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t se050_get_info(se050_info_t *info)
