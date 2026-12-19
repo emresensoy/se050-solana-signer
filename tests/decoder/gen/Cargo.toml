@@ -1,0 +1,11 @@
+[package]
+name = "decoder-vectors"
+version = "0.1.0"
+publish = false
+license = "MIT"
+edition = "2021"
+[dependencies]
+solana-sdk = "5.0"
+solana-system-interface = { version = "3", features = ["bincode"] }
+spl-token = "9"
+spl-associated-token-account-interface = "3"

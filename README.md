@@ -197,6 +197,29 @@ starting with `EVT` and ESP-IDF log lines are informational.
 | `I2CSCAN` | `OK I2C 0x48` |
 | `HELP` | list of commands |
 
+## Tests
+
+`tests/decoder` tests the firmware's transaction decoder on the PC (Linux, macOS, or WSL on
+Windows), with no board connected:
+
+```
+cd tests/decoder
+make test      # decode vectors.txt, then fuzz under AddressSanitizer and UBSan
+make vectors   # regenerate vectors.txt (needs Rust)
+```
+
+`vectors.txt` contains messages built with `solana-sdk` and `spl-token`, the same crates the CLI
+uses:
+- the two accepted shapes, with their expected amount and recipient;
+- 14 messages the board must reject, each with the expected reason. Examples: another destination
+  account, an unknown mint, wrong decimals, an unchecked transfer, another signer, a versioned
+  message, trailing bytes, a truncated message.
+
+After the vectors, 200,000 random changes and truncations of each accepted message run under the
+sanitizers. The decoder must never read out of bounds or crash.
+
+The host's unit tests run with `cargo test` in `host/`.
+
 ## Limits and next steps
 
 - **Plain SE050 session.** I2C traffic between the ESP32 and the SE050 is not encrypted or authenticated. Someone with physical access to the I2C bus could ask the SE050 for signatures without pressing the button. Someone who can reflash the ESP32 could also remove the approval step. The next steps are:

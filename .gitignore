@@ -4,3 +4,5 @@ firmware/sdkconfig.*
 firmware/managed_components/
 firmware/dependencies.lock
 host/target/
+tests/decoder/gen/target/
+tests/decoder/txtest
