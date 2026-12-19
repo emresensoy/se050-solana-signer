@@ -1,5 +1,7 @@
 # 30-second demo video script
 
+The recorded video is [docs/media/stebritra-demo.mp4](media/stebritra-demo.mp4).
+
 Setup:
 - Screen recording of a terminal, with the board next to the keyboard.
 - Camera close enough that the TFT text is readable.
