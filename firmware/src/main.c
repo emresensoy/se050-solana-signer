@@ -21,7 +21,7 @@
 #include "ui.h"
 #include "solana_tx.h"
 
-#define FW_VERSION   "0.6.0"
+#define FW_VERSION   "0.7.0"
 #define LINE_MAX_LEN 4096
 #define CONFIRM_TIMEOUT_MS 30000
 
@@ -206,7 +206,7 @@ static void cmd_sign(const char *arg)
     }
 
     status_led_set(STATUS_BUSY);
-    ui_confirm_sol(tx.lamports, tx.to);
+    ui_confirm_transfer(&tx);
     button_flush();
     button_event_t ev = button_wait(pdMS_TO_TICKS(CONFIRM_TIMEOUT_MS));
     if (ev != BUTTON_SHORT) {

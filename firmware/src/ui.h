@@ -3,10 +3,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "solana_tx.h"
+
 // Screens on the ST7735. pubkey == NULL means no signer key exists yet.
 void ui_ready(const uint8_t *pubkey);
-// Approval screen for a SOL transfer.
-void ui_confirm_sol(uint64_t lamports, const uint8_t to[32]);
+// Approval screen for a decoded transfer.
+void ui_confirm_transfer(const solana_tx_t *tx);
 void ui_signed(void);
 void ui_rejected(const char *reason);
 void ui_error(const char *what);

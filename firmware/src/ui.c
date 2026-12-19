@@ -112,18 +112,24 @@ static void footer(void)
     text(DISPLAY_H - LINE_H, "Hold 2s: REJECT", COLOR_RED);
 }
 
-void ui_confirm_sol(uint64_t lamports, const uint8_t to[32])
+void ui_confirm_transfer(const solana_tx_t *tx)
 {
-    char amount[32], addr[45];
-    format_amount(amount, sizeof(amount), lamports, 9);
-    base58_encode32(addr, to);
+    char amount[32], addr[45], buf[24];
+    format_amount(amount, sizeof(amount), tx->amount, tx->decimals);
+    base58_encode32(addr, tx->to);
 
-    header("SEND SOL?", COLOR_YELLOW, COLOR_BLACK);
-    text(26, "Amount (SOL)", COLOR_GREY);
+    snprintf(buf, sizeof(buf), "SEND %s?", tx->symbol);
+    header(buf, COLOR_YELLOW, COLOR_BLACK);
+    snprintf(buf, sizeof(buf), "Amount (%s)", tx->symbol);
+    text(26, buf, COLOR_GREY);
     const font_t *f = strlen(amount) * font_large.width <= DISPLAY_W - 2 ? &font_large : &font_small;
     display_text(2, 39, amount, f, COLOR_WHITE, COLOR_BLACK);
     text(62, "To", COLOR_GREY);
-    text_wrap(75, addr, COLOR_WHITE);
+    int y = text_wrap(75, addr, COLOR_WHITE);
+    if (tx->kind == SOLANA_TX_TOKEN_TRANSFER) {
+        // CreateIdempotent: the board pays the token account rent if the recipient has none.
+        text(y, "+rent if no account", COLOR_GREY);
+    }
     footer();
     display_flush();
 }

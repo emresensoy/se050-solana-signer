@@ -49,6 +49,13 @@ enum Command {
         /// Amount in SOL, e.g. 0.01
         amount: String,
     },
+    /// Send devnet USDC, signed by the board; creates the recipient's token account if needed
+    SendUsdc {
+        /// Recipient wallet address (base58), not a token account
+        to: Pubkey,
+        /// Amount in USDC, e.g. 1.5
+        amount: String,
+    },
 }
 
 fn main() -> Result<()> {
@@ -73,6 +80,17 @@ fn main() -> Result<()> {
             let sig = solana::send_sol(&client, &mut board, &to, lamports)?;
             println!("confirmed {sig}");
             println!("{}", solana::explorer_tx(&sig));
+        }
+        Command::SendUsdc { to, amount } => {
+            let decimals = solana::USDC_DECIMALS.into();
+            let units = solana::parse_units(&amount, decimals)?;
+            let client = solana::devnet_client(&cli.rpc_url)?;
+            println!("send {} USDC to {to}", solana::format_units(units, decimals));
+            let sig = solana::send_usdc(&client, &mut board, &to, units)?;
+            println!("confirmed {sig}");
+            println!("{}", solana::explorer_tx(&sig));
+            let me = solana::board_pubkey(&mut board)?;
+            println!("board USDC balance {}", solana::format_units(solana::usdc_balance(&client, &me)?, decimals));
         }
     }
     Ok(())

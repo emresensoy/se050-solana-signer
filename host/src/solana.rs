@@ -8,12 +8,19 @@ use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client::rpc_client::RpcClient;
 use solana_sdk::{message::Message, pubkey::Pubkey, signature::Signature, transaction::Transaction};
 
+use spl_associated_token_account_interface::{
+    address::get_associated_token_address_with_program_id, instruction::create_associated_token_account_idempotent,
+};
+
 use crate::board::Board;
 
 pub const DEVNET_URL: &str = "https://api.devnet.solana.com";
 /// Genesis hash of Solana devnet. Any other cluster (mainnet!) is refused.
 const DEVNET_GENESIS: &str = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 pub const LAMPORTS_PER_SOL: u64 = 1_000_000_000;
+/// Circle's devnet USDC. The firmware knows this mint and its decimals; other mints are refused.
+pub const USDC_DEVNET_MINT: Pubkey = Pubkey::from_str_const("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+pub const USDC_DECIMALS: u8 = 6;
 
 pub fn devnet_client(url: &str) -> Result<RpcClient> {
     let client = RpcClient::new_with_commitment(url.to_string(), CommitmentConfig::confirmed());
@@ -68,6 +75,64 @@ pub fn send_sol(client: &RpcClient, board: &mut Board, to: &Pubkey, lamports: u6
     let message = Message::new_with_blockhash(&[ix], Some(&from), &blockhash);
     let tx = sign_with_board(board, &from, message)?;
     Ok(client.send_and_confirm_transaction(&tx)?)
+}
+
+/// Transfer devnet USDC from the board's associated token account to the one of wallet `to`.
+///
+/// The message always carries an ATA CreateIdempotent before TransferChecked: it creates the
+/// recipient's account if it is missing (the board pays the rent), and otherwise it makes the
+/// chain check that the destination really is `to`'s USDC account, the wallet the board shows.
+pub fn send_usdc(client: &RpcClient, board: &mut Board, to: &Pubkey, amount: u64) -> Result<Signature> {
+    let from = board_pubkey(board)?;
+    let mint = USDC_DEVNET_MINT;
+    let token_program = spl_token::id();
+    let decimals = client.get_token_supply(&mint)?.decimals;
+    if decimals != USDC_DECIMALS {
+        bail!("USDC mint reports {decimals} decimals, expected {USDC_DECIMALS}");
+    }
+
+    let source = ata(&from);
+    let have: u64 = client
+        .get_token_account_balance(&source)
+        .map_err(|_| anyhow!("the board has no USDC account; get devnet USDC for {from} at https://faucet.circle.com"))?
+        .amount
+        .parse()?;
+    if have < amount {
+        bail!("USDC balance is {}, less than the amount", format_units(have, USDC_DECIMALS.into()));
+    }
+
+    let dest = ata(to);
+    match client.get_account_with_commitment(to, CommitmentConfig::confirmed())?.value {
+        Some(acc) if acc.owner == token_program => {
+            bail!("{to} is a token account; give the recipient's wallet address")
+        }
+        _ => {}
+    }
+    if client.get_account_with_commitment(&dest, CommitmentConfig::confirmed())?.value.is_none() {
+        println!("recipient has no USDC account yet: it is created, the board pays the rent");
+    }
+
+    let ixs = [
+        create_associated_token_account_idempotent(&from, to, &mint, &token_program),
+        spl_token::instruction::transfer_checked(&token_program, &source, &mint, &dest, &from, &[], amount, decimals)?,
+    ];
+    let blockhash = client.get_latest_blockhash()?;
+    let message = Message::new_with_blockhash(&ixs, Some(&from), &blockhash);
+    let tx = sign_with_board(board, &from, message)?;
+    Ok(client.send_and_confirm_transaction(&tx)?)
+}
+
+/// The owner's USDC associated token account (classic SPL Token program).
+fn ata(owner: &Pubkey) -> Pubkey {
+    get_associated_token_address_with_program_id(owner, &USDC_DEVNET_MINT, &spl_token::id())
+}
+
+pub fn usdc_balance(client: &RpcClient, owner: &Pubkey) -> Result<u64> {
+    let ata = ata(owner);
+    match client.get_token_account_balance(&ata) {
+        Ok(b) => Ok(b.amount.parse()?),
+        Err(_) => Ok(0),
+    }
 }
 
 /// Parse a decimal amount ("1.5") into base units with `decimals` fraction digits.
