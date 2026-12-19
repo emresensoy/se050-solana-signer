@@ -231,7 +231,8 @@ The host's unit tests run with `cargo test` in `host/`.
 GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) runs on every push and
 pull request:
 - the decoder test, which also checks that `vectors.txt` matches the generator;
-- the host build and unit tests;
+- the host build and unit tests on Linux and Windows (the Windows run keeps `stebritra.exe` as a
+  build artifact);
 - the firmware build with PlatformIO.
 
 ## Limits and next steps

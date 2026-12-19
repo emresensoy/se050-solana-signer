@@ -28,8 +28,12 @@ jobs:
         run: make test
 
   host:
-    name: Host CLI (build + unit tests)
-    runs-on: ubuntu-latest
+    name: Host CLI (build + unit tests, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       # rustup reads host/rust-toolchain.toml and installs that Rust version.
@@ -42,6 +46,12 @@ jobs:
       - name: Unit tests
         working-directory: host
         run: cargo test --release --locked
+      - name: Upload stebritra.exe
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stebritra-windows-x64
+          path: host/target/release/stebritra.exe
 
   firmware:
     name: Firmware build (PlatformIO, ESP-IDF)
