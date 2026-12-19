@@ -1,11 +1,14 @@
 mod board;
+mod solana;
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use clap::{Parser, Subcommand};
 use ed25519_dalek::{Signature, VerifyingKey};
 use rand::Rng;
+use solana_sdk::{hash::Hash, message::Message, pubkey::Pubkey};
 
-use board::{Board, MAX_MSG_LEN};
+use board::Board;
+use solana::{DEVNET_URL, LAMPORTS_PER_SOL};
 
 /// SteBriTra signer: Solana devnet transactions signed inside an NXP SE050.
 #[derive(Parser)]
@@ -15,6 +18,10 @@ struct Cli {
     #[arg(short, long, env = "STEBRITRA_PORT")]
     port: String,
 
+    /// Solana RPC endpoint; it must be devnet (checked by genesis hash)
+    #[arg(long, env = "STEBRITRA_RPC", default_value = DEVNET_URL)]
+    rpc_url: String,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -23,11 +30,24 @@ struct Cli {
 enum Command {
     /// Show the board's public key as a base58 Solana address
     Address,
-    /// Have the board sign random messages and verify them with ed25519-dalek
+    /// Have the board sign transfer messages (never sent) and verify them with ed25519-dalek
     Verify {
-        /// Number of random messages (each one is approved on the board)
+        /// Number of messages (each one is approved on the board)
         #[arg(short, long, default_value_t = 3)]
         rounds: usize,
+    },
+    /// Request devnet SOL for the board's address
+    Airdrop {
+        /// Amount in SOL
+        #[arg(default_value = "1")]
+        sol: String,
+    },
+    /// Send SOL on devnet, signed by the board
+    SendSol {
+        /// Recipient address (base58)
+        to: Pubkey,
+        /// Amount in SOL, e.g. 0.01
+        amount: String,
     },
 }
 
@@ -35,57 +55,70 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut board = Board::open(&cli.port)?;
     match cli.command {
-        Command::Address => {
-            println!("{}", bs58::encode(board.pubkey()?).into_string());
-        }
+        Command::Address => println!("{}", solana::board_pubkey(&mut board)?),
         Command::Verify { rounds } => verify(&mut board, rounds)?,
+        Command::Airdrop { sol } => {
+            let lamports = solana::parse_units(&sol, 9)?;
+            let client = solana::devnet_client(&cli.rpc_url)?;
+            let me = solana::board_pubkey(&mut board)?;
+            println!("airdrop {} SOL to {me}", solana::format_units(lamports, 9));
+            let sig = solana::airdrop(&client, &me, lamports)?;
+            println!("balance {} SOL", solana::format_units(client.get_balance(&me)?, 9));
+            println!("{}", solana::explorer_tx(&sig));
+        }
+        Command::SendSol { to, amount } => {
+            let lamports = solana::parse_units(&amount, 9)?;
+            let client = solana::devnet_client(&cli.rpc_url)?;
+            println!("send {} SOL to {to}", solana::format_units(lamports, 9));
+            let sig = solana::send_sol(&client, &mut board, &to, lamports)?;
+            println!("confirmed {sig}");
+            println!("{}", solana::explorer_tx(&sig));
+        }
     }
     Ok(())
 }
 
+/// Sign SOL transfer messages to random recipients with a random blockhash: the firmware decodes
+/// and shows them, but they can never land on any cluster.
 fn verify(board: &mut Board, rounds: usize) -> Result<()> {
-    let pubkey = board.pubkey()?;
+    let signer = solana::board_pubkey(board)?;
+    let pubkey = signer.to_bytes();
     println!("public key  {}", hex::encode(pubkey));
-    println!("address     {}", bs58::encode(pubkey).into_string());
-    let key = VerifyingKey::from_bytes(&pubkey)
-        .map_err(|_| anyhow::anyhow!("board public key is not a valid Ed25519 point"))?;
+    println!("address     {signer}");
+    let key = VerifyingKey::from_bytes(&pubkey).map_err(|_| anyhow!("board public key is not a valid Ed25519 point"))?;
 
     let mut rng = rand::rng();
     for i in 0..rounds {
-        // Always cover the shortest and longest message the SE050 accepts.
-        let len = match i {
-            0 => 1,
-            1 => MAX_MSG_LEN,
-            _ => rng.random_range(1..=MAX_MSG_LEN),
-        };
-        let mut msg = vec![0u8; len];
-        rng.fill(&mut msg[..]);
+        let to = Pubkey::new_from_array(rng.random());
+        let lamports = rng.random_range(1..=5 * LAMPORTS_PER_SOL);
+        let ix = solana_system_interface::instruction::transfer(&signer, &to, lamports);
+        let mut msg =
+            Message::new_with_blockhash(&[ix], Some(&signer), &Hash::new_from_array(rng.random())).serialize();
+        println!("round {:>2}  board should show {} SOL to {to}", i + 1, solana::format_units(lamports, 9));
 
-        let started = std::time::Instant::now();
         let sig_bytes = board.sign(&msg)?;
-        let elapsed = started.elapsed();
         let sig = Signature::from_bytes(&sig_bytes);
-
         if key.verify_strict(&msg, &sig).is_err() {
             diagnose_byte_order(&pubkey, &sig_bytes, &msg);
-            bail!("round {}: signature over {len} bytes does NOT verify", i + 1);
+            bail!("round {}: signature does NOT verify", i + 1);
         }
         // A changed message must fail, or the check above proves nothing.
-        msg[0] ^= 0x01;
+        let last = msg.len() - 1;
+        msg[last] ^= 0x01;
         if key.verify_strict(&msg, &sig).is_ok() {
             bail!("round {}: signature also verifies for a modified message", i + 1);
         }
-        msg[0] ^= 0x01;
+        msg[last] ^= 0x01;
         if i == 0 {
             // The SE050 itself returns both values little-endian. Show that this raw order does not
-            // verify, so the firmware's conversion to RFC 8032 order is what makes the signature valid.
+            // verify, so the conversion to RFC 8032 order is what makes the signature valid.
             let raw_ok = native_order_verifies(&pubkey, &sig_bytes, &msg);
             println!(
                 "SE050 raw little-endian order: {}",
                 if raw_ok { "also verifies (unexpected)" } else { "does not verify, conversion required" }
             );
         }
-        println!("round {:>2}  {len:>3} bytes  signed in {:>4} ms  verify OK", i + 1, elapsed.as_millis());
+        println!("round {:>2}  {} bytes  verify OK", i + 1, msg.len());
     }
     println!("all {rounds} signatures verify (RFC 8032, verify_strict)");
     Ok(())
@@ -110,10 +143,9 @@ fn diagnose_byte_order(pubkey: &[u8; 32], sig: &[u8; 64], msg: &[u8]) {
     let sig_variants = [("as sent", sig.to_vec()), ("R,S each reversed", halves), ("whole reversed", rev(sig))];
     for (pn, p) in &pub_variants {
         for (sn, s) in &sig_variants {
-            let (Ok(k), Ok(s)) = (
-                VerifyingKey::from_bytes(p.as_slice().try_into().unwrap()),
-                Signature::from_slice(s),
-            ) else {
+            let (Ok(k), Ok(s)) =
+                (VerifyingKey::from_bytes(p.as_slice().try_into().unwrap()), Signature::from_slice(s))
+            else {
                 continue;
             };
             if k.verify_strict(msg, &s).is_ok() {

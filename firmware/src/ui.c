@@ -87,23 +87,44 @@ void ui_ready(const uint8_t *pubkey)
     display_flush();
 }
 
-void ui_confirm_raw(size_t len, const uint8_t sha256[32])
+// Fixed-point amount without trailing zeros, e.g. 1500000000 with 9 decimals -> "1.5".
+static void format_amount(char *out, size_t size, uint64_t units, int decimals)
 {
-    char buf[32];
-    header("SIGN?", COLOR_YELLOW, COLOR_BLACK);
-    text(28, "Unknown message", COLOR_ORANGE);
-    text(41, "(not decoded)", COLOR_ORANGE);
-    snprintf(buf, sizeof(buf), "%u bytes", (unsigned)len);
-    text(60, buf, COLOR_WHITE);
-    text(78, "SHA-256", COLOR_GREY);
-    for (int row = 0; row < 2; row++) {
-        const uint8_t *d = sha256 + 8 * row;
-        snprintf(buf, sizeof(buf), "%02x%02x%02x%02x %02x%02x%02x%02x", d[0], d[1], d[2], d[3], d[4], d[5], d[6],
-                 d[7]);
-        text(91 + row * LINE_H, buf, COLOR_WHITE);
+    uint64_t scale = 1;
+    for (int i = 0; i < decimals; i++) {
+        scale *= 10;
     }
+    uint64_t whole = units / scale, frac = units % scale;
+    int n = snprintf(out, size, "%llu", (unsigned long long)whole);
+    if (frac && n > 0 && (size_t)n < size) {
+        char digits[24];
+        snprintf(digits, sizeof(digits), "%0*llu", decimals, (unsigned long long)frac);
+        for (int i = decimals - 1; i > 0 && digits[i] == '0'; i--) {
+            digits[i] = '\0';
+        }
+        snprintf(out + n, size - (size_t)n, ".%s", digits);
+    }
+}
+
+static void footer(void)
+{
     text(DISPLAY_H - 2 * LINE_H, "Press: SIGN", COLOR_GREEN);
     text(DISPLAY_H - LINE_H, "Hold 2s: REJECT", COLOR_RED);
+}
+
+void ui_confirm_sol(uint64_t lamports, const uint8_t to[32])
+{
+    char amount[32], addr[45];
+    format_amount(amount, sizeof(amount), lamports, 9);
+    base58_encode32(addr, to);
+
+    header("SEND SOL?", COLOR_YELLOW, COLOR_BLACK);
+    text(26, "Amount (SOL)", COLOR_GREY);
+    const font_t *f = strlen(amount) * font_large.width <= DISPLAY_W - 2 ? &font_large : &font_small;
+    display_text(2, 39, amount, f, COLOR_WHITE, COLOR_BLACK);
+    text(62, "To", COLOR_GREY);
+    text_wrap(75, addr, COLOR_WHITE);
+    footer();
     display_flush();
 }
 

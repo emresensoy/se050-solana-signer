@@ -1,17 +1,21 @@
 [package]
 name = "stebritra"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Host CLI for the SteBriTra SE050 Solana signer (devnet demo)"
 license = "MIT"
 
 [dependencies]
 anyhow = "1"
-bs58 = "0.5"
 clap = { version = "4", features = ["derive", "env"] }
 ed25519-dalek = "2"
 hex = "0.4"
 rand = "0.9"
 # No libudev: port enumeration is not needed, the port is given on the command line.
-sha2 = "0.10"
 serialport = { version = "4", default-features = false }
+# solana-sdk 5.0 and solana-rpc-client 4.4.2 share solana-message / solana-transaction 5.
+# (solana-rpc-client 4.5 moved to 6 and no longer matches solana-sdk 5.0.)
+solana-commitment-config = "3.1"
+solana-rpc-client = "=4.4.2"
+solana-sdk = "5.0"
+solana-system-interface = { version = "3", features = ["bincode"] }

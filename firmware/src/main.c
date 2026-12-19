@@ -19,9 +19,9 @@
 #include "display.h"
 #include "button.h"
 #include "ui.h"
-#include "psa/crypto.h"
+#include "solana_tx.h"
 
-#define FW_VERSION   "0.5.0"
+#define FW_VERSION   "0.6.0"
 #define LINE_MAX_LEN 4096
 #define CONFIRM_TIMEOUT_MS 30000
 
@@ -189,15 +189,24 @@ static void cmd_sign(const char *arg)
         reply("ERR display not available, refusing to sign");
         return;
     }
-    uint8_t digest[32];
-    size_t digest_len = 0;
-    if (psa_hash_compute(PSA_ALG_SHA_256, msg, (size_t)len, digest, sizeof(digest), &digest_len) != PSA_SUCCESS) {
-        reply("ERR sha256 failed");
+    uint8_t pub[SE050_ED25519_PUBKEY_LEN];
+    esp_err_t err = se050_get_pubkey(pub);
+    if (err != ESP_OK) {
+        reply(err == ESP_ERR_NOT_FOUND ? "ERR no key, run KEYGEN" : "ERR pubkey read failed");
+        return;
+    }
+    // Only messages the firmware can show in full are signed.
+    solana_tx_t tx;
+    const char *why = solana_tx_decode(msg, (size_t)len, pub, &tx);
+    if (why) {
+        status_led_set(STATUS_ERROR);
+        ui_rejected(why);
+        reply("ERR unsupported message: %s", why);
         return;
     }
 
     status_led_set(STATUS_BUSY);
-    ui_confirm_raw((size_t)len, digest);
+    ui_confirm_sol(tx.lamports, tx.to);
     button_flush();
     button_event_t ev = button_wait(pdMS_TO_TICKS(CONFIRM_TIMEOUT_MS));
     if (ev != BUTTON_SHORT) {
@@ -209,7 +218,7 @@ static void cmd_sign(const char *arg)
     }
 
     uint8_t sig[SE050_ED25519_SIG_LEN];
-    esp_err_t err = se050_sign(msg, (size_t)len, sig);
+    err = se050_sign(msg, (size_t)len, sig);
     if (err != ESP_OK) {
         status_led_set(STATUS_ERROR);
         ui_error(err == ESP_ERR_NOT_FOUND ? "No key, run KEYGEN" : "SE050 sign failed");
@@ -302,9 +311,6 @@ void app_main(void)
         status_led_set(STATUS_READY);
     }
 
-    if (psa_crypto_init() != PSA_SUCCESS) {
-        ESP_LOGE(TAG, "PSA crypto init failed");
-    }
     s_display_ok = (display_init() == ESP_OK);
     if (s_display_ok) {
         show_ready();

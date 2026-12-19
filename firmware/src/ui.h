@@ -5,8 +5,8 @@
 
 // Screens on the ST7735. pubkey == NULL means no signer key exists yet.
 void ui_ready(const uint8_t *pubkey);
-// Approval screen for a message the firmware cannot decode: length and SHA-256 prefix.
-void ui_confirm_raw(size_t len, const uint8_t sha256[32]);
+// Approval screen for a SOL transfer.
+void ui_confirm_sol(uint64_t lamports, const uint8_t to[32]);
 void ui_signed(void);
 void ui_rejected(const char *reason);
 void ui_error(const char *what);
