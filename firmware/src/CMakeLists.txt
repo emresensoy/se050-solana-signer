@@ -1,0 +1,4 @@
+idf_component_register(
+    SRCS "main.c" "status_led.c"
+    INCLUDE_DIRS "."
+)
