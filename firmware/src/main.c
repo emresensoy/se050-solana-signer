@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include <inttypes.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -17,7 +18,7 @@
 #include "status_led.h"
 #include "se050.h"
 
-#define FW_VERSION   "0.2.0"
+#define FW_VERSION   "0.3.0"
 #define LINE_MAX_LEN 4096
 #define I2C_FREQ_HZ  400000
 
@@ -113,6 +114,42 @@ static void cmd_info(void)
           info.version[2], info.version[3], info.version[4], info.version[5], info.version[6], uid);
 }
 
+static void cmd_keygen(void)
+{
+    bool created = false;
+    esp_err_t err = se050_keygen(&created);
+    if (err == ESP_ERR_INVALID_RESPONSE) {
+        status_led_set(STATUS_ERROR);
+        reply("ERR object 0x%08" PRIx32 " exists but is not an Ed25519 key pair", (uint32_t)SE050_SIGNER_KEY_ID);
+        return;
+    }
+    if (err != ESP_OK) {
+        status_led_set(STATUS_ERROR);
+        reply("ERR keygen failed");
+        return;
+    }
+    status_led_set(STATUS_READY);
+    reply("OK %s 0x%08" PRIx32, created ? "created" : "exists", (uint32_t)SE050_SIGNER_KEY_ID);
+}
+
+static void cmd_pubkey(void)
+{
+    uint8_t pub[SE050_ED25519_PUBKEY_LEN];
+    esp_err_t err = se050_get_pubkey(pub);
+    if (err == ESP_ERR_NOT_FOUND) {
+        reply("ERR no key, run KEYGEN");
+        return;
+    }
+    if (err != ESP_OK) {
+        status_led_set(STATUS_ERROR);
+        reply("ERR pubkey read failed");
+        return;
+    }
+    char hex[2 * SE050_ED25519_PUBKEY_LEN + 1];
+    hex_encode(hex, pub, sizeof(pub));
+    reply("OK %s", hex);
+}
+
 static void handle_line(char *line)
 {
     char *cmd = line;
@@ -130,10 +167,14 @@ static void handle_line(char *line)
         reply("OK stebritra-signer " FW_VERSION);
     } else if (strcmp(cmd, "INFO") == 0) {
         cmd_info();
+    } else if (strcmp(cmd, "KEYGEN") == 0) {
+        cmd_keygen();
+    } else if (strcmp(cmd, "PUBKEY") == 0) {
+        cmd_pubkey();
     } else if (strcmp(cmd, "I2CSCAN") == 0) {
         cmd_i2cscan();
     } else if (strcmp(cmd, "HELP") == 0) {
-        reply("OK PING VERSION INFO I2CSCAN HELP");
+        reply("OK PING VERSION INFO KEYGEN PUBKEY I2CSCAN HELP");
     } else {
         reply("ERR unknown command");
     }
