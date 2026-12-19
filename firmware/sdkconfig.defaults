@@ -5,3 +5,5 @@ CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # Octal PSRAM (GPIO35/36/37) is not used by this firmware
 CONFIG_SPIRAM=n
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# Plug&Trust keeps APDU buffers on the stack; the console runs in the main task
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384

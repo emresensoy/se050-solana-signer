@@ -1,0 +1,3 @@
+[submodule "firmware/components/plug-and-trust/nxp"]
+	path = firmware/components/plug-and-trust/nxp
+	url = https://github.com/NXP/plug-and-trust.git

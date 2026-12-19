@@ -15,8 +15,9 @@
 
 #include "board.h"
 #include "status_led.h"
+#include "se050.h"
 
-#define FW_VERSION   "0.1.0"
+#define FW_VERSION   "0.2.0"
 #define LINE_MAX_LEN 4096
 #define I2C_FREQ_HZ  400000
 
@@ -89,6 +90,29 @@ static void cmd_i2cscan(void)
     reply("OK I2C%s", len ? found : " none");
 }
 
+static void hex_encode(char *out, const uint8_t *in, size_t len)
+{
+    static const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < len; i++) {
+        out[2 * i] = digits[in[i] >> 4];
+        out[2 * i + 1] = digits[in[i] & 0x0f];
+    }
+    out[2 * len] = '\0';
+}
+
+static void cmd_info(void)
+{
+    se050_info_t info;
+    if (se050_get_info(&info) != ESP_OK) {
+        reply("ERR se050 not available");
+        return;
+    }
+    char uid[2 * SE050_UID_LEN + 1];
+    hex_encode(uid, info.uid, sizeof(info.uid));
+    reply("OK applet=%u.%u.%u config=%02x%02x securebox=%02x%02x uid=%s", info.version[0], info.version[1],
+          info.version[2], info.version[3], info.version[4], info.version[5], info.version[6], uid);
+}
+
 static void handle_line(char *line)
 {
     char *cmd = line;
@@ -104,10 +128,12 @@ static void handle_line(char *line)
         reply("OK PONG");
     } else if (strcmp(cmd, "VERSION") == 0) {
         reply("OK stebritra-signer " FW_VERSION);
+    } else if (strcmp(cmd, "INFO") == 0) {
+        cmd_info();
     } else if (strcmp(cmd, "I2CSCAN") == 0) {
         cmd_i2cscan();
     } else if (strcmp(cmd, "HELP") == 0) {
-        reply("OK PING VERSION I2CSCAN HELP");
+        reply("OK PING VERSION INFO I2CSCAN HELP");
     } else {
         reply("ERR unknown command");
     }
@@ -152,6 +178,9 @@ void app_main(void)
     }
     if (i2c_init() != ESP_OK) {
         ESP_LOGE(TAG, "I2C init failed");
+        status_led_set(STATUS_ERROR);
+    } else if (se050_open(s_i2c_bus, BOARD_SE050_I2C_ADDR) != ESP_OK) {
+        ESP_LOGE(TAG, "SE050 session open failed");
         status_led_set(STATUS_ERROR);
     } else {
         status_led_set(STATUS_READY);
