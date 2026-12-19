@@ -28,6 +28,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show firmware version and SE050 applet version, config and UID
+    Info,
+    /// Generate the Ed25519 signer key inside the SE050 (no-op if it exists)
+    Keygen,
     /// Show the board's public key as a base58 Solana address
     Address,
     /// Have the board sign transfer messages (never sent) and verify them with ed25519-dalek
@@ -62,6 +66,11 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut board = Board::open(&cli.port)?;
     match cli.command {
+        Command::Info => {
+            println!("{}", board.command("VERSION")?);
+            println!("{}", board.command("INFO")?);
+        }
+        Command::Keygen => println!("{}", board.command("KEYGEN")?),
         Command::Address => println!("{}", solana::board_pubkey(&mut board)?),
         Command::Verify { rounds } => verify(&mut board, rounds)?,
         Command::Airdrop { sol } => {
