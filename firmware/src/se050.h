@@ -17,7 +17,7 @@
 // 875 and more are rejected. Never raise this limit.
 #define SE050_EDDSA_MAX_MSG_LEN  872
 
-// Fixed SE050 object ID of the signer's Ed25519 key pair ("SB" = SteBriTra).
+// Fixed SE050 object ID of the signer's Ed25519 key pair ("SB" = signer board).
 #define SE050_SIGNER_KEY_ID 0x53420001u
 
 typedef struct {

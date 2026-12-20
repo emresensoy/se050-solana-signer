@@ -1,8 +1,8 @@
 [package]
-name = "stebritra"
-version = "0.2.0"
+name = "se050-signer"
+version = "0.3.0"
 edition = "2021"
-description = "Host CLI for the SteBriTra SE050 Solana signer (devnet demo)"
+description = "Host CLI for the SE050 Solana signer (devnet demo)"
 license = "MIT"
 
 [dependencies]

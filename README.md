@@ -1,6 +1,6 @@
-# SteBriTra Solana signer
+# SE050 Solana signer
 
-[![test](https://github.com/emresensoy/stebritra-solana-signer/actions/workflows/test.yml/badge.svg)](https://github.com/emresensoy/stebritra-solana-signer/actions/workflows/test.yml)
+[![test](https://github.com/emresensoy/se050-solana-signer/actions/workflows/test.yml/badge.svg)](https://github.com/emresensoy/se050-solana-signer/actions/workflows/test.yml)
 
 A hardware signer for Solana **devnet** built on the EserLink Core Board v1.0. An NXP SE050C1
 secure element generates an Ed25519 key inside the chip and signs Solana transactions. The private
@@ -9,10 +9,6 @@ amount and recipient on its screen. The user then approves it with a button.
 
 This is a proof of work: it runs on devnet only and refuses any other cluster.
 
-![Demo: the board shows a USDC transfer, a button press signs it, a 2 s hold rejects the next one](docs/media/stebritra-demo.webp)
-
-*Demo (27 s). Left: the board, filmed with a phone. Right: the host CLI, recorded at the same
-time. Full-quality video: [docs/media/stebritra-demo.mp4](docs/media/stebritra-demo.mp4).*
 
 Demo transactions, all signed inside the SE050:
 
@@ -21,7 +17,7 @@ Demo transactions, all signed inside the SE050:
 | 0.01 SOL to a new address | [gG9Nse2d…Qa1Vv](https://explorer.solana.com/tx/gG9Nse2dsfJ7ixPtTXJfGAgoeZKM24s61j2ix7628ydXLsVrwnWsxry9FfksSP8f7S7vP8EPhWX4eMCWs4Qa1Vv?cluster=devnet) |
 | 1 USDC, creates the recipient's token account | [4MRz7ud4…kJy53](https://explorer.solana.com/tx/4MRz7ud4AiNFhNR5eQGZt7uEPkJGeuu6FqoBtSzZ23T7hPZvmGFvqpibBbgVbnxuMripCxCDA3rHYLwdAtakJy53?cluster=devnet) |
 | 0.5 USDC to an existing token account | [5vHc4R1K…BdebZu](https://explorer.solana.com/tx/5vHc4R1K2cswEr8QDCe8YNhNMu5Lhv5hWGS26AFBK3vWHjfz81bLqgNXAL8uf86aKmiZeLP5Sox8Wpq1uKBdebZu?cluster=devnet) |
-| 1 USDC, recorded in the demo video | [2W5bK3ks…gckZKt](https://explorer.solana.com/tx/2W5bK3kschCigVyrdcS9YKwTGjrSfDawGK5UmthDyTx3asDg5ZeN6oFSAgB77XuVQMQa8aQH4wwSp72QDRgckZKt?cluster=devnet) |
+| 1 USDC to another new address | [2W5bK3ks…gckZKt](https://explorer.solana.com/tx/2W5bK3kschCigVyrdcS9YKwTGjrSfDawGK5UmthDyTx3asDg5ZeN6oFSAgB77XuVQMQa8aQH4wwSp72QDRgckZKt?cluster=devnet) |
 
 Board address: `FZS92uEGjFprDfDA4uuDTNS9RWRJSFuf8f8uAHkxV2of`
 
@@ -40,7 +36,7 @@ The pin map, traced from the board schematic, is in [docs/PINMAP.md](docs/PINMAP
 ## Architecture
 
 ```
- PC: stebritra CLI (Rust)                    EserLink Core Board
+ PC: se050-signer CLI (Rust)                  EserLink Core Board
 +--------------------------+   USB CDC    +-------------------------------------------+
 | build tx (solana-sdk,    | -----------> | ESP32-S3 firmware (ESP-IDF)               |
 |   spl-token, ATA)        |  SIGN <hex>  |  1. decode the Solana message             |
@@ -59,7 +55,7 @@ The pin map, traced from the board schematic, is in [docs/PINMAP.md](docs/PINMAP
 - **Firmware** (`firmware/`, PlatformIO + ESP-IDF 6.1):
   - NXP Plug&Trust middleware v04.08.02, ported to the ESP-IDF I2C master driver (T=1 over I2C). The submodule is at `firmware/components/plug-and-trust/nxp`; the port is in `firmware/components/plug-and-trust/port`.
   - A transaction decoder (`solana_tx.c`), the approval UI (`ui.c`, `display.c`) and a line-based console (`main.c`).
-- **Host** (`host/`, Rust): the CLI `stebritra`. It builds transactions, gets the board to sign them, verifies each signature, sends them to devnet and prints the explorer link.
+- **Host** (`host/`, Rust): the CLI `se050-signer`. It builds transactions, gets the board to sign them, verifies each signature, sends them to devnet and prints the explorer link.
 
 ### What the board signs
 
@@ -102,7 +98,7 @@ little-endian order. NXP's SSS layer reverses them into RFC 8032 order: `fsl_sss
 does this in the key export and in `sss_se05x_asymmetric_sign`. The firmware passes the result on
 unchanged.
 
-`stebritra verify` shows both sides on the first message:
+`se050-signer verify` shows both sides on the first message:
 - the converted signature passes `verify_strict`;
 - the raw SE050 order does not verify.
 
@@ -126,8 +122,8 @@ You need:
 - Git
 
 ```
-git clone --recursive https://github.com/emresensoy/stebritra-solana-signer.git
-cd stebritra-solana-signer
+git clone --recursive https://github.com/emresensoy/se050-solana-signer.git
+cd se050-solana-signer
 ```
 
 If the repository was cloned without `--recursive`, get the submodule with `git submodule update --init`.
@@ -149,7 +145,7 @@ If the upload does not start, use download mode:
 4. Run the command again.
 5. Press RESET after flashing.
 
-On start-up, the screen shows `SteBriTra` and the LED turns blue.
+On start-up, the screen shows `SE050 Signer` and the LED turns blue.
 
 ### Build the host CLI
 
@@ -158,12 +154,12 @@ cd host
 cargo build --release
 ```
 
-The binary is `host/target/release/stebritra` (`stebritra.exe` on Windows). Give the port with
-`--port`, or set it once in the `STEBRITRA_PORT` environment variable:
+The binary is `host/target/release/se050-signer` (`se050-signer.exe` on Windows). Give the port with
+`--port`, or set it once in the `SE050_SIGNER_PORT` environment variable:
 
 ```
-set STEBRITRA_PORT=COM7             # Windows cmd
-export STEBRITRA_PORT=/dev/ttyACM0  # Linux
+set SE050_SIGNER_PORT=COM7             # Windows cmd
+export SE050_SIGNER_PORT=/dev/ttyACM0  # Linux
 ```
 
 On Linux, your user needs access to the port (the `dialout` group, or `uucp` on some
@@ -172,20 +168,20 @@ distributions).
 ## Demo
 
 ```
-stebritra info       # firmware 0.7.0, applet=3.1.1 config=6fff ... uid=...
-stebritra keygen     # "created 0x53420001" the first time, then "exists 0x53420001"
-stebritra address    # base58 Solana address of the SE050 key
-stebritra verify     # 3 transfer messages with a random blockhash (never sent):
-                     # approve each on the board, then the host checks each signature
-stebritra airdrop 1  # 1 devnet SOL to the board's address
-stebritra send-sol <recipient> 0.01
-stebritra send-usdc <recipient wallet> 1
+se050-signer info           # firmware 0.8.0, applet=3.1.1 config=6fff ... uid=...
+se050-signer keygen         # "created 0x53420001" the first time, then "exists 0x53420001"
+se050-signer address        # base58 Solana address of the SE050 key
+se050-signer verify         # 3 transfer messages with a random blockhash (never sent):
+                            # approve each on the board, then the host checks each signature
+se050-signer airdrop 1      # 1 devnet SOL to the board's address
+se050-signer send-sol <recipient> 0.01
+se050-signer send-usdc <recipient wallet> 1
 ```
 
 - **Approving:** For each signature, the screen shows `SEND SOL?` or `SEND USDC?` with the amount and the recipient. Press USER briefly to sign, or hold it for 2 s to reject.
 - **Faucet limits:** The public devnet faucet is often rate limited. If `airdrop` fails, request SOL for the board's address at <https://faucet.solana.com>.
 - **USDC:** Get devnet USDC (mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) from <https://faucet.circle.com>; select Solana Devnet.
-- **RPC:** `--rpc-url` (or `STEBRITRA_RPC`) selects another RPC endpoint. It must serve devnet.
+- **RPC:** `--rpc-url` (or `SE050_SIGNER_RPC`) selects another RPC endpoint. It must serve devnet.
 
 A 30-second video script for this demo is in [docs/DEMO_VIDEO.md](docs/DEMO_VIDEO.md).
 
@@ -197,7 +193,7 @@ starting with `EVT` and ESP-IDF log lines are informational.
 | Command | Reply |
 |---------|-------|
 | `PING` | `OK PONG` |
-| `VERSION` | `OK stebritra-signer <version>` |
+| `VERSION` | `OK se050-signer <version>` |
 | `INFO` | `OK applet=… config=… securebox=… uid=…` |
 | `KEYGEN` | `OK created 0x53420001` or `OK exists 0x53420001` |
 | `PUBKEY` | `OK <64 hex>`: public key, RFC 8032 order |
@@ -231,7 +227,7 @@ The host's unit tests run with `cargo test` in `host/`.
 GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) runs on every push and
 pull request:
 - the decoder test, which also checks that `vectors.txt` matches the generator;
-- the host build and unit tests on Linux and Windows (the Windows run keeps `stebritra.exe` as a
+- the host build and unit tests on Linux and Windows (the Windows run keeps `se050-signer.exe` as a
   build artifact);
 - the firmware build with PlatformIO.
 

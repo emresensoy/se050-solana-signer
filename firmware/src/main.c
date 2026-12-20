@@ -1,4 +1,4 @@
-// SteBriTra Solana signer firmware: line-based command console on native USB.
+// SE050 Solana signer firmware: line-based command console on native USB.
 // Responses start with "OK " or "ERR "; any other line (ESP log, events) is informational.
 
 #include <stdarg.h>
@@ -21,7 +21,7 @@
 #include "ui.h"
 #include "solana_tx.h"
 
-#define FW_VERSION   "0.7.0"
+#define FW_VERSION   "0.8.0"
 #define LINE_MAX_LEN 4096
 #define CONFIRM_TIMEOUT_MS 30000
 
@@ -246,7 +246,7 @@ static void handle_line(char *line)
     if (strcmp(cmd, "PING") == 0) {
         reply("OK PONG");
     } else if (strcmp(cmd, "VERSION") == 0) {
-        reply("OK stebritra-signer " FW_VERSION);
+        reply("OK se050-signer " FW_VERSION);
     } else if (strcmp(cmd, "INFO") == 0) {
         cmd_info();
     } else if (strcmp(cmd, "KEYGEN") == 0) {
@@ -319,7 +319,7 @@ void app_main(void)
     }
     button_init();
 
-    printf("stebritra-signer " FW_VERSION " ready\n");
+    printf("se050-signer " FW_VERSION " ready\n");
     fflush(stdout);
     console_loop();
 }

@@ -70,7 +70,7 @@ void base58_encode32(char *out, const uint8_t in[32])
 
 void ui_ready(const uint8_t *pubkey)
 {
-    header("SteBriTra", COLOR_BLUE, COLOR_WHITE);
+    header("SE050 Signer", COLOR_BLUE, COLOR_WHITE);
     text_center(28, "Solana signer", COLOR_WHITE);
     text_center(42, "NXP SE050 Ed25519", COLOR_GREY);
     if (pubkey) {

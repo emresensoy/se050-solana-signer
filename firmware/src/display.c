@@ -12,7 +12,7 @@
 
 #include "board.h"
 
-// Settings verified for this panel on the EserLink board (/home/stebritra firmware, commit c028aae):
+// Settings verified for this panel on the EserLink board (in an earlier ESP-IDF project for this board):
 // controller memory is 132 x 162, the visible 128 x 160 starts at column 2, row 1; MADCTL 0x00
 // (portrait, RGB order); no inversion; SPI mode 0 at 16 MHz.
 #define ST7735_MADCTL   0x00

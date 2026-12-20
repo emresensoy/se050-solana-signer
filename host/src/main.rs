@@ -10,16 +10,16 @@ use solana_sdk::{hash::Hash, message::Message, pubkey::Pubkey};
 use board::Board;
 use solana::{DEVNET_URL, LAMPORTS_PER_SOL};
 
-/// SteBriTra signer: Solana devnet transactions signed inside an NXP SE050.
+/// SE050 signer: Solana devnet transactions signed inside an NXP SE050.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
     /// Board port: COM7, /dev/ttyACM0, or tcp:<host>:<port> for a serial bridge
-    #[arg(short, long, env = "STEBRITRA_PORT")]
+    #[arg(short, long, env = "SE050_SIGNER_PORT")]
     port: String,
 
     /// Solana RPC endpoint; it must be devnet (checked by genesis hash)
-    #[arg(long, env = "STEBRITRA_RPC", default_value = DEVNET_URL)]
+    #[arg(long, env = "SE050_SIGNER_RPC", default_value = DEVNET_URL)]
     rpc_url: String,
 
     #[command(subcommand)]
