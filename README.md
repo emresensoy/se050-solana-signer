@@ -9,6 +9,11 @@ amount and recipient on its screen. The user then approves it with a button.
 
 This is a proof of work: it runs on devnet only and refuses any other cluster.
 
+![Demo: the board shows a USDC transfer, a button press signs it, a 2 s hold rejects the next one](docs/media/se050-demo.webp)
+
+*Demo (27 s). Left: the board, filmed with a phone. Right: the host CLI, recorded at the same
+time. Full-quality video: [docs/media/se050-demo.mp4](docs/media/se050-demo.mp4).*
+
 
 Demo transactions, all signed inside the SE050:
 
@@ -18,6 +23,7 @@ Demo transactions, all signed inside the SE050:
 | 1 USDC, creates the recipient's token account | [4MRz7ud4…kJy53](https://explorer.solana.com/tx/4MRz7ud4AiNFhNR5eQGZt7uEPkJGeuu6FqoBtSzZ23T7hPZvmGFvqpibBbgVbnxuMripCxCDA3rHYLwdAtakJy53?cluster=devnet) |
 | 0.5 USDC to an existing token account | [5vHc4R1K…BdebZu](https://explorer.solana.com/tx/5vHc4R1K2cswEr8QDCe8YNhNMu5Lhv5hWGS26AFBK3vWHjfz81bLqgNXAL8uf86aKmiZeLP5Sox8Wpq1uKBdebZu?cluster=devnet) |
 | 1 USDC to another new address | [2W5bK3ks…gckZKt](https://explorer.solana.com/tx/2W5bK3kschCigVyrdcS9YKwTGjrSfDawGK5UmthDyTx3asDg5ZeN6oFSAgB77XuVQMQa8aQH4wwSp72QDRgckZKt?cluster=devnet) |
+| 1 USDC, recorded in the demo video | [3pEs7c44…9dJrmxg](https://explorer.solana.com/tx/3pEs7c44DJXFsJq6aipHt6kjQNcWTqc9i25qj7YshLfLFuoDQsnBJv1m5xdGCsFqtntLZLrGKFbD47P1s9dJrmxg?cluster=devnet) |
 
 Board address: `FZS92uEGjFprDfDA4uuDTNS9RWRJSFuf8f8uAHkxV2of`
 
