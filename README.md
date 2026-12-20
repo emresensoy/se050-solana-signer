@@ -14,7 +14,6 @@ This is a proof of work: it runs on devnet only and refuses any other cluster.
 *Demo (27 s). Left: the board, filmed with a phone. Right: the host CLI, recorded at the same
 time. Full-quality video: [docs/media/se050-demo.mp4](docs/media/se050-demo.mp4).*
 
-
 Demo transactions, all signed inside the SE050:
 
 | What | Explorer |
